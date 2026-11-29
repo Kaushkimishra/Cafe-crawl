@@ -2,21 +2,117 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function ProfilePage() {
-  const [favourites, setFavourites] = useState<string[]>([]);
-  const [name, setName] = useState("Coffee Explorer");
+  const supabase = createClient();
+  const router = useRouter();
 
-useEffect(() => {
-  const savedName = localStorage.getItem("profileName");
-  if (savedName) setName(savedName);
-}, []);
+  const [name, setName] = useState("Loading...");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("student");
+  const [favourites, setFavourites] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem("favourites") || "[]");
-    setFavourites(saved);
-  }, []);
+    async function loadProfile() {
+      const { data: { user }, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      setEmail(user.email || "");
+
+      const { data: profile, error: profileError } = await supabase
+        .from("users")
+        .select("display_name, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        setMessage("Unable to load profile details.");
+      } else {
+        setName(
+          profile?.display_name ||
+          user.user_metadata?.full_name ||
+          user.email?.split("@")[0] ||
+          "Coffee Explorer"
+        );
+        setRole(profile?.role || "student");
+      }
+
+      const { count, error: favouritesError } = await supabase
+        .from("favorites")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+
+      if (!favouritesError) {
+        setFavourites(count || 0);
+      }
+
+      setLoading(false);
+    }
+
+    loadProfile();
+  }, [router]);
+
+  async function saveProfile() {
+    setSaving(true);
+    setMessage("");
+
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("users")
+      .update({ display_name: name.trim() })
+      .eq("id", user.id);
+
+    if (error) {
+      setMessage("Could not save your name. Please try again.");
+    } else {
+      setMessage("Profile updated successfully!");
+      setEditing(false);
+    }
+
+    setSaving(false);
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setMessage("Unable to sign out. Please try again.");
+      return;
+    }
+
+    router.replace("/login");
+    router.refresh();
+  }
+
+  if (loading) {
+    return (
+      <main style={{
+        minHeight: "100vh",
+        background: "#f8f6ef",
+        padding: "65px 7%",
+        color: "#263d30"
+      }}>
+        Loading your profile...
+      </main>
+    );
+  }
 
   return (
     <main style={{
@@ -89,16 +185,22 @@ useEffect(() => {
         )}
 
         <p style={{ color: "#68766d" }}>
+          {email}
+        </p>
+
+        <p style={{ color: "#68766d" }}>
           Coffee lover · Campus explorer
         </p>
 
         <button
-         onClick={() => {
-  if (editing) {
-    localStorage.setItem("profileName", name);
-  }
-  setEditing(!editing);
-}}
+          onClick={() => {
+            if (editing) {
+              saveProfile();
+            } else {
+              setEditing(true);
+            }
+          }}
+          disabled={saving}
           style={{
             background: "#263d30",
             color: "white",
@@ -108,8 +210,14 @@ useEffect(() => {
             cursor: "pointer"
           }}
         >
-          {editing ? "Save Profile" : "Edit Profile"}
+          {saving ? "Saving..." : editing ? "Save Profile" : "Edit Profile"}
         </button>
+
+        {message && (
+          <p style={{ marginTop: "15px", color: "#68766d" }}>
+            {message}
+          </p>
+        )}
       </section>
 
       <section style={{
@@ -119,46 +227,55 @@ useEffect(() => {
         marginTop: "30px",
         maxWidth: "750px"
       }}>
-        <div style={{ background: "#fff", padding: "25px", border: "1px solid #e5e0d5" }}>
+        <div style={{
+          background: "#fff",
+          padding: "25px",
+          border: "1px solid #e5e0d5"
+        }}>
           <p style={{ color: "#a58a52" }}>SAVED CAFES</p>
-          <h2 style={{ fontSize: "35px" }}>{favourites.length}</h2>
+          <h2 style={{ fontSize: "35px" }}>{favourites}</h2>
         </div>
 
-        <div style={{ background: "#fff", padding: "25px", border: "1px solid #e5e0d5" }}>
+        <div style={{
+          background: "#fff",
+          padding: "25px",
+          border: "1px solid #e5e0d5"
+        }}>
           <p style={{ color: "#a58a52" }}>MEMBERSHIP</p>
-          <h2 style={{ fontSize: "25px" }}>Explorer</h2>
+          <h2 style={{ fontSize: "25px" }}>
+            {role === "admin" ? "Admin" : "Explorer"}
+          </h2>
         </div>
       </section>
 
-<div style={{
-  display: "flex",
-  gap: "15px",
-  flexWrap: "wrap",
-  marginTop: "35px"
-}}>
-  <a href="/favourites" style={{
-    background: "#263d30",
-    color: "white",
-    padding: "14px 24px",
-    textDecoration: "none"
-  }}>
-    View Favourite Cafes →
-  </a>
+      <div style={{
+        display: "flex",
+        gap: "15px",
+        flexWrap: "wrap",
+        marginTop: "35px"
+      }}>
+        <a href="/favourites" style={{
+          background: "#263d30",
+          color: "white",
+          padding: "14px 24px",
+          textDecoration: "none"
+        }}>
+          View Favourite Cafes →
+        </a>
 
-  <button
-    onClick={() => window.location.href = "/login"}
-    style={{
-      background: "transparent",
-      color: "#263d30",
-      border: "1px solid #263d30",
-      padding: "14px 24px",
-      cursor: "pointer"
-    }}
-  >
-    Sign Out
-  </button>
-</div>
-
+        <button
+          onClick={signOut}
+          style={{
+            background: "transparent",
+            color: "#263d30",
+            border: "1px solid #263d30",
+            padding: "14px 24px",
+            cursor: "pointer"
+          }}
+        >
+          Sign Out
+        </button>
+      </div>
     </main>
   );
 }

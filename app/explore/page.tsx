@@ -10,7 +10,7 @@ const cafes = [
     category: "Coffee",
     location: "Near University Campus",
     rating: "4.8",
-    price: "₹200–400",
+    price: "â‚¹200â€“400",
     image: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900",
     tag: "Popular",
   },
@@ -20,7 +20,7 @@ const cafes = [
     category: "Matcha",
     location: "City Centre",
     rating: "4.7",
-    price: "₹250–450",
+    price: "â‚¹250â€“450",
     image: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=900",
     tag: "Editor's Pick",
   },
@@ -30,7 +30,7 @@ const cafes = [
     category: "Coffee",
     location: "University Road",
     rating: "4.6",
-    price: "₹150–350",
+    price: "â‚¹150â€“350",
     image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900",
     tag: "Student Favourite",
   },
@@ -40,7 +40,7 @@ const cafes = [
     category: "Desserts",
     location: "Market Road",
     rating: "4.5",
-    price: "₹200–500",
+    price: "â‚¹200â€“500",
     image: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=900",
     tag: "Worth Visiting",
   },
@@ -50,7 +50,7 @@ const cafes = [
     category: "Study Friendly",
     location: "Near College",
     rating: "4.9",
-    price: "₹150–300",
+    price: "â‚¹150â€“300",
     image: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=900",
     tag: "Quiet Space",
   },
@@ -60,7 +60,7 @@ const cafes = [
     category: "Matcha",
     location: "City Centre",
     rating: "4.7",
-    price: "₹200–400",
+    price: "â‚¹200â€“400",
     image: "https://images.unsplash.com/photo-1511920170033-f8396924c348?w=900",
     tag: "New Find",
   },
@@ -231,7 +231,7 @@ export default function ExplorePage() {
 
       <div className="explore-top">
         <div className="explore-logo">cafe.crawl</div>
-        <a href="/" className="back-home">← Back to Home</a>
+        <a href="/" className="back-home">Back to Home</a>
       </div>
 
       <section>
@@ -290,10 +290,10 @@ export default function ExplorePage() {
 
               <h2 className="cafe-name">{cafe.name}</h2>
 
-              <p className="cafe-location">⌖ {cafe.location}</p>
+              <p className="cafe-location">âŒ– {cafe.location}</p>
 
               <div className="cafe-details">
-                <span className="cafe-rating">★ {cafe.rating}</span>
+                <span className="cafe-rating">â˜… {cafe.rating}</span>
                 <span className="cafe-price">{cafe.price}</span>
               </div>
             </div>
