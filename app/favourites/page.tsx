@@ -1,93 +1,116 @@
 
+
 "use client";
 
 import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
-const cafes = [
-  {
-    id: "the-coffee-bean",
-    name: "The Coffee Bean",
-    category: "Coffee",
-    location: "Near University Campus",
-    rating: "4.8",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900",
-  },
-  {
-    id: "matcha-house",
-    name: "Matcha House",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹250–450",
-    image: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=900",
-  },
-  {
-    id: "the-daily-grind",
-    name: "The Daily Grind",
-    category: "Coffee",
-    location: "University Road",
-    rating: "4.6",
-    price: "₹150–350",
-    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900",
-  },
-  {
-    id: "sweet-corner",
-    name: "Sweet Corner",
-    category: "Desserts",
-    location: "Market Road",
-    rating: "4.5",
-    price: "₹200–500",
-    image: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=900",
-  },
-  {
-    id: "the-study-room",
-    name: "The Study Room",
-    category: "Study Friendly",
-    location: "Near College",
-    rating: "4.9",
-    price: "₹150–300",
-    image: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=900",
-  },
-  {
-    id: "green-cup",
-    name: "Green Cup",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1511920170033-f8396924c348?w=900",
-  },
-];
+type Cafe = {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string;
+  rating: number | null;
+  price_label: string | null;
+  image_url: string | null;
+  tag: string | null;
+};
+
+type FavoriteRow = {
+  cafe_id: string;
+  cafes: Cafe | null;
+};
+
+const supabase = createClient();
 
 export default function FavouritesPage() {
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [savedCafes, setSavedCafes] = useState<Cafe[]>([]);
   const [savedCrawlTitles, setSavedCrawlTitles] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const saved = JSON.parse(
-      localStorage.getItem("favourites") || "[]"
-    );
-    setSavedIds(saved);
+    let active = true;
+
+    async function loadFavorites() {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !user) {
+        setSavedCafes([]);
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("cafe_favorites")
+        .select(
+          "cafe_id, cafes(id, name, category, address, rating, price_label, image_url, tag)"
+        )
+        .eq("user_id", user.id);
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Failed to load favourites:", error.message);
+        setSavedCafes([]);
+      } else {
+        const rows = (data ?? []) as unknown as FavoriteRow[];
+        setSavedCafes(
+          rows
+            .map((row) => row.cafes)
+            .filter((cafe): cafe is Cafe => cafe !== null)
+        );
+      }
+
+      setLoading(false);
+    }
+
+    loadFavorites();
+
+    return () => {
+      active = false;
+    };
   }, []);
+
   useEffect(() => {
-  const savedCrawls = JSON.parse(
-    localStorage.getItem("savedCrawls") || "[]"
-  );
+    const savedCrawls = JSON.parse(
+      localStorage.getItem("savedCrawls") || "[]"
+    );
 
-  setSavedCrawlTitles(savedCrawls);
-}, []);
+    setSavedCrawlTitles(savedCrawls);
+  }, []);
 
-  function removeFavourite(id: string) {
-    const updated = savedIds.filter((savedId) => savedId !== id);
+  async function removeFavourite(id: string) {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-    localStorage.setItem("favourites", JSON.stringify(updated));
-    setSavedIds(updated);
+    if (authError || !user) {
+      window.location.href = "/login";
+      return;
+    }
+
+    const { error } = await supabase
+      .from("cafe_favorites")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("cafe_id", id);
+
+    if (error) {
+      console.error("Failed to remove favourite:", error.message);
+      alert("Could not remove favourite. Please try again.");
+      return;
+    }
+
+    setSavedCafes((current) =>
+      current.filter((cafe) => cafe.id !== id)
+    );
   }
-
-  const savedCafes = cafes.filter((cafe) =>
-    savedIds.includes(cafe.id)
-  );
 
   return (
     <main className="favourites-page">
@@ -103,7 +126,9 @@ export default function FavouritesPage() {
           All the places you love, saved in one place.
         </p>
 
-        {savedCafes.length === 0 ? (
+                {loading ? (
+          <p>Loading favourites...</p>
+        ) : savedCafes.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">♡</div>
             <h2>No favourites yet</h2>
@@ -116,31 +141,54 @@ export default function FavouritesPage() {
           </div>
         ) : (
           <div className="fav-grid">
-            {savedCafes.map((cafe) => (
-              <article className="fav-card" key={cafe.id}>
-                <a href={`/cafes/${cafe.id}`} className="fav-image">
-                  <img src={cafe.image} alt={cafe.name} />
-                </a>
+            {savedCafes.map((cafe) => {
+              const slug =
+                ({
+                  "The Coffee Bean": "the-coffee-bean",
+                  "Matcha House": "matcha-house",
+                  "The Daily Grind": "the-daily-grind",
+                  "Sweet Corner": "sweet-corner",
+                  "The Study Room": "the-study-room",
+                  "Green Cup": "green-cup",
+                  "Test Matcha Cafe": "test-matcha-cafe",
+                } as Record<string, string>)[cafe.name] ?? cafe.id;
 
-                <div className="fav-card-content">
-                  <p className="fav-category">{cafe.category}</p>
-                  <h2>
-                    <a href={`/cafes/${cafe.id}`}>{cafe.name}</a>
-                  </h2>
-                  <p className="fav-location">
-                    ★ {cafe.rating} · {cafe.location}
-                  </p>
-                  <p className="fav-price">{cafe.price}</p>
+              return (
+                <article className="fav-card" key={cafe.id}>
+                  <a href={`/cafes/${slug}`} className="fav-image">
+                    <img
+                      src={
+                        cafe.image_url ??
+                        "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb"
+                      }
+                      alt={cafe.name}
+                    />
+                  </a>
 
-                  <div className="fav-actions">
-                    <a href={`/cafes/${cafe.id}`}>View Details →</a>
-                    <button onClick={() => removeFavourite(cafe.id)}>
-                      Remove ♡
-                    </button>
+                  <div className="fav-card-content">
+                    <p className="fav-category">
+                      {cafe.category ?? "Cafe"}
+                    </p>
+                    <h2>
+                      <a href={`/cafes/${slug}`}>{cafe.name}</a>
+                    </h2>
+                    <p className="fav-location">
+                      ★ {cafe.rating ?? "Not rated"} · {cafe.address}
+                    </p>
+                    <p className="fav-price">
+                      {cafe.price_label ?? "Price unavailable"}
+                    </p>
+
+                    <div className="fav-actions">
+                      <a href={`/cafes/${slug}`}>View Details →</a>
+                      <button onClick={() => removeFavourite(cafe.id)}>
+                        Remove ♡
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
 

@@ -1,58 +1,166 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
-const crawls = [
+const supabase = createClient();
+
+const routeDetails: Record<
+  string,
   {
-    number: "01",
-    title: "The Morning Brew",
+    subtitle: string;
+    time: string;
+    type: string;
+    image: string;
+  }
+> = {
+  "The Morning Brew": {
     subtitle: "A slow start to a good day.",
-    description: "Begin your morning with fresh coffee and a peaceful atmosphere.",
-    stops: ["The Coffee Bean", "The Daily Grind", "Green Cup"],
     time: "2–3 Hours",
     type: "Morning",
-    image: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900",
+    image:
+      "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900",
   },
-  {
-    number: "02",
-    title: "The Matcha Trail",
+  "The Matcha Trail": {
     subtitle: "A little green escape.",
-    description: "Discover matcha drinks, sweet treats and beautiful cafe corners.",
-    stops: ["Matcha House", "Sweet Corner", "Green Cup"],
     time: "2 Hours",
     type: "Matcha",
-    image: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=900",
+    image:
+      "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=900",
   },
-  {
-    number: "03",
-    title: "The Study Break",
+  "The Study Break": {
     subtitle: "Good coffee, better focus.",
-    description: "A relaxed route through comfortable cafes for study sessions.",
-    stops: ["The Study Room", "The Coffee Bean", "The Daily Grind"],
     time: "3–4 Hours",
     type: "Study",
-    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900",
+    image:
+      "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900",
   },
-];
-
-export default function CrawlsPage() {
-  const [selected, setSelected] = useState<number | null>(null);
-  const [savedCrawls, setSavedCrawls] = useState<string[]>([]);
-
-useEffect(() => {
-  const saved = JSON.parse(localStorage.getItem("savedCrawls") || "[]");
-  setSavedCrawls(saved);
-}, []);
-const toggleSavedCrawl = (title: string) => {
-  const updated = savedCrawls.includes(title)
-    ? savedCrawls.filter((item) => item !== title)
-    : [...savedCrawls, title];
-
-  setSavedCrawls(updated);
-  localStorage.setItem("savedCrawls", JSON.stringify(updated));
 };
 
+type Crawl = {
+  id: string;
+  number: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  stops: string[];
+  time: string;
+  type: string;
+  image: string;
+};
+
+export default function CrawlsPage() {
+  const [crawls, setCrawls] = useState<Crawl[]>([]);
+  const [savedCrawls, setSavedCrawls] = useState<string[]>([]);
+
+  useEffect(() => {
+    const loadCrawls = async () => {
+      const { data, error } = await supabase
+        .from("crawls")
+        .select(
+          "id, title, description, tag, crawl_stops(stop_order, cafes(name))"
+        )
+        .eq("is_published", true)
+        .in("title", Object.keys(routeDetails));
+
+      if (error) {
+        console.error("Error loading crawls:", error);
+        return;
+      }
+
+      const routeOrder = [
+        "The Morning Brew",
+        "The Matcha Trail",
+        "The Study Break",
+      ];
+
+      const formattedCrawls = (data || [])
+        .sort(
+          (a, b) =>
+            routeOrder.indexOf(a.title) - routeOrder.indexOf(b.title)
+        )
+        .map((crawl, index) => {
+          const details = routeDetails[crawl.title];
+
+          const stops = (crawl.crawl_stops || [])
+            .sort((a, b) => a.stop_order - b.stop_order)
+            .map((stop) => stop.cafes?.[0]?.name)
+            .filter((name): name is string => Boolean(name));
+
+          return {
+            id: crawl.id,
+            number: String(index + 1).padStart(2, "0"),
+            title: crawl.title,
+            subtitle: details.subtitle,
+            description: crawl.description || "",
+            stops,
+            time: details.time,
+            type: details.type,
+            image: details.image,
+          };
+        });
+
+      setCrawls(formattedCrawls);
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        const { data: favorites, error: favoritesError } =
+          await supabase
+            .from("favorites")
+            .select("crawl_id")
+            .eq("user_id", user.id);
+
+        if (favoritesError) {
+          console.error("Error loading saved crawls:", favoritesError);
+          return;
+        }
+
+        setSavedCrawls(
+          (favorites || []).map((favorite) => favorite.crawl_id)
+        );
+      }
+    };
+
+    loadCrawls();
+  }, []);
+
+  const toggleSavedCrawl = async (crawlId: string) => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      window.location.href = "/login";
+      return;
+    }
+
+    const isSaved = savedCrawls.includes(crawlId);
+
+    const { error } = isSaved
+      ? await supabase
+          .from("favorites")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("crawl_id", crawlId)
+      : await supabase.from("favorites").insert({
+          user_id: user.id,
+          crawl_id: crawlId,
+        });
+
+    if (error) {
+      console.error("Error updating saved crawl:", error);
+      return;
+    }
+
+    setSavedCrawls((current) =>
+      isSaved
+        ? current.filter((id) => id !== crawlId)
+        : [...current, crawlId]
+    );
+  };
   return (
     <main className="crawl-page">
       <style>{`
@@ -229,24 +337,24 @@ const toggleSavedCrawl = (title: string) => {
   style={{
     marginBottom: "10px",
     width: "100%",
-    background: savedCrawls.includes(crawl.title) ? "#999b72" : "#263d30",
+    background: savedCrawls.includes(crawl.id) ? "#999b72" : "#263d30",
   }}
-  onClick={() => toggleSavedCrawl(crawl.title)}
+  onClick={() => toggleSavedCrawl(crawl.id)}
 >
-  {savedCrawls.includes(crawl.title) ? "♥ Saved" : "♡ Save Crawl"}
+  {savedCrawls.includes(crawl.id) ? "♥ Saved" : "♡ Save Crawl"}
 </button>
 
               <button
                 className="crawl-button"
                 
-              onClick={() => {
-  const routeIds = [
-    "morning-brew",
-    "matcha-trail",
-    "study-break"
-  ];
+             onClick={() => {
+  const routeIds: Record<string, string> = {
+    "The Morning Brew": "morning-brew",
+    "The Matcha Trail": "matcha-trail",
+    "The Study Break": "study-break",
+  };
 
-  window.location.href = `/crawls/${routeIds[index]}`;
+  window.location.href = `/crawls/${routeIds[crawl.title]}`;
 }}
               >
               Explore Route →
