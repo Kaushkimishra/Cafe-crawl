@@ -1,10 +1,59 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const router = useRouter();
+  const supabase = createClient();
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
+    setLoading(true);
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName.trim(),
+          },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
+      if (data.session) {
+        router.replace("/");
+        router.refresh();
+      } else {
+        setSuccessMessage(
+          "Account created! Please check your email to confirm your account."
+        );
+      }
+    } catch {
+      setErrorMessage("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <main className="login-page">
@@ -28,11 +77,13 @@ export default function RegisterPage() {
           cafes, coffee crawls and study spots.
         </p>
 
-        <form className="login-form">
+        <form className="login-form" onSubmit={handleSubmit}>
           <label>Full Name</label>
           <input
             type="text"
             placeholder="Enter your full name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
             required
           />
 
@@ -40,6 +91,8 @@ export default function RegisterPage() {
           <input
             type="email"
             placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
           />
 
@@ -49,6 +102,8 @@ export default function RegisterPage() {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Create a password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
               minLength={8}
             />
@@ -61,8 +116,20 @@ export default function RegisterPage() {
             </button>
           </div>
 
-          <button type="submit" className="login-submit">
-            Create Account →
+          {errorMessage && (
+            <p style={{ color: "red" }}>{errorMessage}</p>
+          )}
+
+          {successMessage && (
+            <p style={{ color: "green" }}>{successMessage}</p>
+          )}
+
+          <button
+            type="submit"
+            className="login-submit"
+            disabled={loading}
+          >
+            {loading ? "Creating Account..." : "Create Account →"}
           </button>
         </form>
 

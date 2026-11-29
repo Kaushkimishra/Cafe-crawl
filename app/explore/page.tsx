@@ -1,70 +1,21 @@
-
+﻿
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
-const cafes = [
-  {
-    id: "the-coffee-bean",
-    name: "The Coffee Bean",
-    category: "Coffee",
-    location: "Near University Campus",
-    rating: "4.8",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900",
-    tag: "Popular",
-  },
-  {
-    id: "matcha-house",
-    name: "Matcha House",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹250–450",
-    image: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=900",
-    tag: "Editor's Pick",
-  },
-  {
-    id: "the-daily-grind",
-    name: "The Daily Grind",
-    category: "Coffee",
-    location: "University Road",
-    rating: "4.6",
-    price: "₹150–350",
-    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900",
-    tag: "Student Favourite",
-  },
-  {
-    id: "sweet-corner",
-    name: "Sweet Corner",
-    category: "Desserts",
-    location: "Market Road",
-    rating: "4.5",
-    price: "₹200–500",
-    image: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=900",
-    tag: "Worth Visiting",
-  },
-  {
-    id: "the-study-room",
-    name: "The Study Room",
-    category: "Study Friendly",
-    location: "Near College",
-    rating: "4.9",
-    price: "₹150–300",
-    image: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=900",
-    tag: "Quiet Space",
-  },
-  {
-    id: "green-cup",
-    name: "Green Cup",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1511920170033-f8396924c348?w=900",
-    tag: "New Find",
-  },
-];
+type Cafe = {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string;
+  rating: number | null;
+  price_label: string | null;
+  image_url: string | null;
+  tag: string | null;
+};
+
+const supabase = createClient();
 
 const filters = [
   "All Cafes",
@@ -75,8 +26,40 @@ const filters = [
 ];
 
 export default function ExplorePage() {
+  const [cafes, setCafes] = useState<Cafe[]>([]);
+  const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState("All Cafes");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCafes() {
+      const { data, error } = await supabase
+        .from("cafes")
+        .select(
+          "id, name, category, address, rating, price_label, image_url, tag"
+        )
+        .order("name", { ascending: true });
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Failed to load cafes:", error.message);
+        setCafes([]);
+      } else {
+        setCafes(data ?? []);
+      }
+
+      setLoading(false);
+    }
+
+    loadCafes();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredCafes = cafes.filter((cafe) => {
     const matchesCategory =
@@ -84,7 +67,7 @@ export default function ExplorePage() {
 
     const matchesSearch =
       cafe.name.toLowerCase().includes(search.toLowerCase()) ||
-      cafe.location.toLowerCase().includes(search.toLowerCase());
+      cafe.address.toLowerCase().includes(search.toLowerCase());
 
     return matchesCategory && matchesSearch;
   });
@@ -231,7 +214,7 @@ export default function ExplorePage() {
 
       <div className="explore-top">
         <div className="explore-logo">cafe.crawl</div>
-        <a href="/" className="back-home">← Back to Home</a>
+        <a href="/" className="back-home">Back to Home</a>
       </div>
 
       <section>
@@ -271,41 +254,70 @@ export default function ExplorePage() {
         ))}
       </div>
 
-      <section className="cafe-grid">
-        {filteredCafes.map((cafe) => (
-          <article
-  className="cafe-card"
-  key={cafe.name}
-  onClick={() => window.location.href = `/cafes/${cafe.id}`}
-  style={{ cursor: "pointer" }}
->
-            <img
-              src={cafe.image}
-              alt={cafe.name}
-              className="cafe-image"
-            />
 
-            <div className="cafe-info">
-              <span className="cafe-tag">{cafe.tag}</span>
+      {loading ? (
+        <p className="no-results">Loading cafes...</p>
+      ) : (
+        <>
+          <section className="cafe-grid">
+            {filteredCafes.map((cafe) => {
+              const cafeSlugs: Record<string, string> = {
+                "The Coffee Bean": "the-coffee-bean",
+                "Matcha House": "matcha-house",
+                "The Daily Grind": "the-daily-grind",
+                "Sweet Corner": "sweet-corner",
+                "The Study Room": "the-study-room",
+                "Green Cup": "green-cup",
+                "Test Matcha Cafe": "test-matcha-cafe",
+              };
 
-              <h2 className="cafe-name">{cafe.name}</h2>
+              return (
+                <article
+                  className="cafe-card"
+                  key={cafe.id}
+                  onClick={() =>
+                    (window.location.href = `/cafes/${cafeSlugs[cafe.name] ?? cafe.id}`)
+                  }
+                  style={{ cursor: "pointer" }}
+                >
+                  <img
+                    src={
+                      cafe.image_url ??
+                      "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900"
+                    }
+                    alt={cafe.name}
+                    className="cafe-image"
+                  />
 
-              <p className="cafe-location">⌖ {cafe.location}</p>
+                  <div className="cafe-info">
+                    <span className="cafe-tag">{cafe.tag ?? "Cafe"}</span>
 
-              <div className="cafe-details">
-                <span className="cafe-rating">★ {cafe.rating}</span>
-                <span className="cafe-price">{cafe.price}</span>
-              </div>
-            </div>
-          </article>
-        ))}
-      </section>
+                    <h2 className="cafe-name">{cafe.name}</h2>
 
-      {filteredCafes.length === 0 && (
-        <p className="no-results">
-          No cafes found. Try another search.
-        </p>
+                    <p className="cafe-location">ðŸ“ {cafe.address}</p>
+
+                    <div className="cafe-details">
+                      <span className="cafe-rating">
+                        â˜… {cafe.rating ?? "Not rated"}
+                      </span>
+                      <span className="cafe-price">
+                        {cafe.price_label ?? "Price unavailable"}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+
+          {filteredCafes.length === 0 && (
+            <p className="no-results">
+              No cafes found. Try another search.
+            </p>
+          )}
+        </>
       )}
+
     </main>
   );
 }

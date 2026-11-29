@@ -3,103 +3,159 @@
 
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
-const cafes: Record<string, {
+type Cafe = {
+  id: string;
   name: string;
-  category: string;
-  location: string;
-  rating: string;
-  price: string;
-  image: string;
-}> = {
-  "the-coffee-bean": {
-    name: "The Coffee Bean",
-    category: "Coffee",
-    location: "Near University Campus",
-    rating: "4.8",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=1600",
-  },
-  "matcha-house": {
-    name: "Matcha House",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹250–450",
-    image: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=1600",
-  },
-  "the-daily-grind": {
-    name: "The Daily Grind",
-    category: "Coffee",
-    location: "University Road",
-    rating: "4.6",
-    price: "₹150–350",
-    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1600",
-  },
-  "sweet-corner": {
-    name: "Sweet Corner",
-    category: "Desserts",
-    location: "Market Road",
-    rating: "4.5",
-    price: "₹200–500",
-    image: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1600",
-  },
-  "the-study-room": {
-    name: "The Study Room",
-    category: "Study Friendly",
-    location: "Near College",
-    rating: "4.9",
-    price: "₹150–300",
-    image: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=1600",
-  },
-  "green-cup": {
-    name: "Green Cup",
-    category: "Matcha",
-    location: "City Centre",
-    rating: "4.7",
-    price: "₹200–400",
-    image: "https://images.unsplash.com/photo-1511920170033-f8396924c348?w=1600",
-  },
+  category: string | null;
+  address: string;
+  rating: number | null;
+  price_label: string | null;
+  image_url: string | null;
+  tag: string | null;
+};
+
+const supabase = createClient();
+
+const cafeNames: Record<string, string> = {
+  "the-coffee-bean": "The Coffee Bean",
+  "matcha-house": "Matcha House",
+  "the-daily-grind": "The Daily Grind",
+  "sweet-corner": "Sweet Corner",
+  "the-study-room": "The Study Room",
+  "green-cup": "Green Cup",
 };
 
 export default function CafeDetails() {
   const params = useParams();
   const cafeId = params.id as string;
 
+  const [cafe, setCafe] = useState<Cafe | null>(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => {
-  const favourites = JSON.parse(
-    localStorage.getItem("favourites") || "[]"
-  );
-  setSaved(favourites.includes(cafeId));
-}, [cafeId]);
-
-function toggleSaved() {
-  const favourites = JSON.parse(
-    localStorage.getItem("favourites") || "[]"
-  );
-
-  let updated;
-
-  if (favourites.includes(cafeId)) {
-    updated = favourites.filter((id: string) => id !== cafeId);
-  } else {
-    updated = [...favourites, cafeId];
-  }
-
-  localStorage.setItem("favourites", JSON.stringify(updated));
-  setSaved(updated.includes(cafeId));
-}
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const savedCafes = JSON.parse(
-      localStorage.getItem("favourites") || "[]"
-    );
+    let active = true;
 
-    setSaved(savedCafes.includes(cafeId));
+    async function loadCafe() {
+      setLoading(true);
+      setCafe(null);
+      setSaved(false);
+
+      const cafeName = cafeNames[cafeId];
+
+      if (!cafeName) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("cafes")
+        .select(
+          "id, name, category, address, rating, price_label, image_url, tag"
+        )
+        .eq("name", cafeName)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (error || !data) {
+        console.error("Failed to load cafe:", error?.message);
+        setLoading(false);
+        return;
+      }
+
+      setCafe(data);
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (user) {
+        const { data: favorite, error: favoriteError } = await supabase
+          .from("cafe_favorites")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("cafe_id", data.id)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (favoriteError) {
+          console.error(
+            "Failed to load favorite:",
+            favoriteError.message
+          );
+        }
+
+        setSaved(!!favorite);
+      }
+
+      setLoading(false);
+    }
+
+    loadCafe();
+
+    return () => {
+      active = false;
+    };
   }, [cafeId]);
 
-  const cafe = cafes[cafeId];
+  async function toggleSaved() {
+    if (!cafe) return;
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      window.location.href = "/login";
+      return;
+    }
+
+    if (saved) {
+      const { error } = await supabase
+        .from("cafe_favorites")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("cafe_id", cafe.id);
+
+      if (error) {
+        console.error("Failed to remove favorite:", error.message);
+        alert("Could not remove favorite. Please try again.");
+        return;
+      }
+
+      setSaved(false);
+    } else {
+      const { error } = await supabase
+        .from("cafe_favorites")
+        .insert({
+          user_id: user.id,
+          cafe_id: cafe.id,
+        });
+
+      if (error) {
+        console.error("Failed to save favorite:", error.message);
+        alert("Could not save favorite. Please try again.");
+        return;
+      }
+
+      setSaved(true);
+    }
+  }
+
+  if (loading) {
+    return (
+      <main style={{ padding: 50 }}>
+        <h1>Loading cafe...</h1>
+      </main>
+    );
+  }
 
   if (!cafe) {
     return (
@@ -112,45 +168,39 @@ function toggleSaved() {
 
   return (
     <main className="cafe-details">
-
       <nav className="details-nav">
-        <a href="/" className="logo">cafe.crawl</a>
+        <a href="/" className="logo">
+          cafe.crawl
+        </a>
         <a href="/explore" className="back-link">
           ← Back to Cafes
         </a>
       </nav>
 
       <div className="hero-image">
-        <img src={cafe.image} alt={cafe.name} />
+      <img src={cafe.image_url || "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=1600"} alt={cafe.name} />
       </div>
 
       <div className="details-container">
-
         <section className="details-heading">
-          <p className="eyebrow">
-            A PLACE WORTH DISCOVERING
-          </p>
+          <p className="eyebrow">A PLACE WORTH DISCOVERING</p>
 
           <div className="heading-row">
             <div>
               <h1>{cafe.name}</h1>
-              <p className="category">{cafe.category}</p>
+              <p className="category">{cafe.category || "Cafe"}</p>
               <p className="location">
-                ★ {cafe.rating} <span>•</span> {cafe.location}
+                ★ {cafe.rating ?? "N/A"} <span>•</span> {cafe.address}
               </p>
             </div>
 
-            <button
-              className="save-button"
-              onClick={toggleSaved}
-            >
+            <button className="save-button" onClick={toggleSaved}>
               {saved ? "♥ Saved" : "♡ Save this Cafe"}
             </button>
           </div>
         </section>
 
         <div className="details-grid">
-
           <section className="about-section">
             <p className="eyebrow">ABOUT THE PLACE</p>
 
@@ -179,25 +229,24 @@ function toggleSaved() {
 
             <div className="info-row">
               <span>Average rating</span>
-              <strong>{cafe.rating} / 5</strong>
+              <strong>{cafe.rating ?? "N/A"} / 5</strong>
             </div>
 
             <div className="info-row">
               <span>Price range</span>
-              <strong>{cafe.price}</strong>
+              <strong>{cafe.price_label || "Not available"}</strong>
             </div>
 
             <div className="info-row">
               <span>Location</span>
-              <strong>{cafe.location}</strong>
+              <strong>{cafe.address}</strong>
             </div>
 
             <div className="info-row">
               <span>Category</span>
-              <strong>{cafe.category}</strong>
+              <strong>{cafe.category || "Cafe"}</strong>
             </div>
           </aside>
-
         </div>
       </div>
 
@@ -381,7 +430,6 @@ function toggleSaved() {
           }
         }
       `}</style>
-
     </main>
   );
 }
